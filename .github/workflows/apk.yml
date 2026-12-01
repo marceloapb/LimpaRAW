@@ -23,12 +23,18 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::Cadastre o secret DEBUG_KEYSTORE_B64"
-            exit 1
+          KS="$RUNNER_TEMP/debug.keystore"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          else
+            echo "::warning::Sem DEBUG_KEYSTORE_B64: usando chave temporaria (o SHA-1 muda a cada build)"
+            keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
-          echo "KEYSTORE_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          SHA1=$(keytool -list -v -keystore "$KS" -storepass android -alias androiddebugkey | awk '/SHA1:/ {print $2}')
+          echo "SHA-1 deste APK: $SHA1" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
