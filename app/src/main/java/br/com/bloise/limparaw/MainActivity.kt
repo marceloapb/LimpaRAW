@@ -1,5 +1,6 @@
 package br.com.bloise.limparaw
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -25,19 +28,47 @@ import com.google.android.gms.common.api.Scope
 
 private const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
 
+private val THEME_OPTIONS = listOf("sistema" to "Sistema", "claro" to "Claro", "escuro" to "Escuro")
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("aparencia", Context.MODE_PRIVATE)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFFE65100))) {
-                Surface(Modifier.fillMaxSize()) { MainScreen() }
+            var theme by remember { mutableStateOf(prefs.getString("tema", "sistema") ?: "sistema") }
+            val dark = when (theme) {
+                "claro" -> false
+                "escuro" -> true
+                else -> isSystemInDarkTheme()
+            }
+            // Ícones das barras do Android acompanham o tema escolhido.
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+                window.statusBarColor = if (dark) 0xFF111113.toInt() else 0xFFFFFFFF.toInt()
+                window.navigationBarColor = window.statusBarColor
+            }
+            val colors = if (dark) {
+                darkColorScheme(primary = Color(0xFFFF8A50), surface = Color(0xFF111113))
+            } else {
+                lightColorScheme(primary = Color(0xFFE65100))
+            }
+            MaterialTheme(colorScheme = colors) {
+                Surface(Modifier.fillMaxSize()) {
+                    MainScreen(theme = theme, onTheme = {
+                        theme = it
+                        prefs.edit().putString("tema", it).apply()
+                    })
+                }
             }
         }
     }
 }
 
 @Composable
-fun MainScreen(vm: MainViewModel = viewModel()) {
+fun MainScreen(theme: String, onTheme: (String) -> Unit, vm: MainViewModel = viewModel()) {
     val context = LocalContext.current
     val client = remember { Identity.getAuthorizationClient(context) }
     var confirm by remember { mutableStateOf(false) }
@@ -76,6 +107,11 @@ fun MainScreen(vm: MainViewModel = viewModel()) {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Text("Limpa RAW", style = MaterialTheme.typography.headlineMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            THEME_OPTIONS.forEach { (value, label) ->
+                FilterChip(selected = theme == value, onClick = { onTheme(value) }, label = { Text(label) })
+            }
+        }
         Text(vm.status, Modifier.padding(vertical = 8.dp))
         if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
